@@ -304,7 +304,7 @@ type EnterpriseLicense struct {
 // empty licenses array (or a non-2xx error); callers should treat expected non-enterprise
 // errors (400, 403, 404) as "no enterprise license" and fall back to loadCodeAssist/onboardUser
 // project discovery, while propagating transient errors (e.g. 5xx, timeouts).
-func (o *AntigravityAuth) fetchEnterpriseLicenses(ctx context.Context, accessToken string) ([]EnterpriseLicense, error) {
+func (o *AntigravityAuth) fetchEnterpriseLicenses(ctx context.Context, accessToken, quotaProject string) ([]EnterpriseLicense, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, BAICLicensesEndpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
@@ -312,6 +312,9 @@ func (o *AntigravityAuth) fetchEnterpriseLicenses(ctx context.Context, accessTok
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "*/*")
 	req.Header.Set("User-Agent", o.shortUserAgent())
+	if quotaProject != "" {
+		req.Header.Set("X-Goog-User-Project", quotaProject)
+	}
 
 	resp, errDo := o.httpClient.Do(req)
 	if errDo != nil {
@@ -365,7 +368,7 @@ func (o *AntigravityAuth) FetchProjectIDWithTier(ctx context.Context, accessToke
 	// Enterprise (BAIC) licenses are assigned out-of-band and aren't reflected in
 	// loadCodeAssist's allowedTiers/currentTier; check for one first since it's the
 	// authoritative source for the enterprise project ID and required region.
-	licenses, errLicenses := o.fetchEnterpriseLicenses(ctx, accessToken)
+	licenses, errLicenses := o.fetchEnterpriseLicenses(ctx, accessToken, "")
 	if errLicenses != nil {
 		if isNonEnterpriseLicenseError(errLicenses) {
 			log.Debugf("antigravity: fetchLicenses check returned non-enterprise error (likely not an enterprise account): %v", errLicenses)

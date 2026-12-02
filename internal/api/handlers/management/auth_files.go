@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/credentialweight"
@@ -428,6 +429,9 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 			if projectID := strings.TrimSpace(gjson.GetBytes(data, "project_id").String()); projectID != "" {
 				fileData["project_id"] = projectID
 			}
+			if c.GetBool(ConfigV8ContextKey) && isEnterpriseAntigravityQuota(typeValue, gjson.GetBytes(data, "auth_method").String(), gjson.GetBytes(data, "user_tier").String()) {
+				fileData["antigravity_quota_mode"] = "enterprise"
+			}
 			if pv := gjson.GetBytes(data, "priority"); pv.Exists() {
 				switch pv.Type {
 				case gjson.Number:
@@ -704,6 +708,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	if projectID := authProjectID(auth); projectID != "" {
 		entry["project_id"] = projectID
 	}
+	if quota.v8 && authUsesEnterpriseAntigravityQuota(auth) {
+		entry["antigravity_quota_mode"] = "enterprise"
+	}
 	if accountType, account := auth.AccountInfo(); accountType != "" || account != "" {
 		if accountType != "" {
 			entry["account_type"] = accountType
@@ -975,6 +982,20 @@ func authEmail(auth *coreauth.Auth) string {
 		}
 	}
 	return ""
+}
+
+func isEnterpriseAntigravityQuota(provider, method, tier string) bool {
+	return strings.EqualFold(strings.TrimSpace(provider), "antigravity") &&
+		(method == antigravity.WorkforceAuthMethod || strings.HasPrefix(strings.ToLower(strings.TrimSpace(tier)), "gcp-ge-"))
+}
+
+func authUsesEnterpriseAntigravityQuota(auth *coreauth.Auth) bool {
+	if auth == nil {
+		return false
+	}
+	method, _ := auth.Metadata["auth_method"].(string)
+	tier, _ := auth.Metadata["user_tier"].(string)
+	return isEnterpriseAntigravityQuota(auth.Provider, method, tier)
 }
 
 func authAttribute(auth *coreauth.Auth, key string) string {

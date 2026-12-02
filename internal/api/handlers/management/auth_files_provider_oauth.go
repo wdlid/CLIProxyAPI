@@ -1001,6 +1001,11 @@ func (h *Handler) CancelAuthSession(c *gin.Context) {
 		return
 	}
 	cancelled := CancelOAuthSession(state)
+	if cancelled {
+		if login, ok := h.workforceLogins.Load(state); ok {
+			login.(*antigravity.WorkforceBrowserLogin).Cancel()
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "cancelled": cancelled})
 }
 

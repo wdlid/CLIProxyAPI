@@ -922,6 +922,9 @@ func (e *AntigravityExecutor) PrepareRequest(req *http.Request, auth *cliproxyau
 	if req == nil {
 		return nil
 	}
+	if isAntigravityWorkforceAuth(auth) {
+		return statusErr{code: http.StatusNotImplemented, msg: "generic HTTP requests are unavailable for Antigravity workforce credentials"}
+	}
 	token, _, errToken := e.ensureAccessToken(req.Context(), auth)
 	if errToken != nil {
 		return errToken

@@ -113,6 +113,8 @@ func main() {
 	var antigravityLogin bool
 	var antigravityEnterpriseLogin bool
 	var antigravityPersonalLogin bool
+	var antigravityWIFImport string
+	var antigravityWIFProject string
 	var kimiLogin bool
 	var kimiAILogin bool
 	var xaiLogin bool
@@ -145,6 +147,8 @@ func main() {
 	flag.BoolVar(&antigravityLogin, "antigravity-login", false, "Login to Antigravity using OAuth")
 	flag.BoolVar(&antigravityEnterpriseLogin, "antigravity-enterprise-login", false, "Login to Antigravity (Gemini Enterprise) using OAuth")
 	flag.BoolVar(&antigravityPersonalLogin, "antigravity-personal-login", false, "Login to Antigravity (Personal) using OAuth")
+	flag.StringVar(&antigravityWIFImport, "antigravity-wif-import", "", "Import gcloud Workforce Identity Federation ADC for Antigravity Enterprise")
+	flag.StringVar(&antigravityWIFProject, "antigravity-wif-project", "", "Select a GCP license project (use with -antigravity-wif-import)")
 	flag.BoolVar(&kimiLogin, "kimi-login", false, "Login to Kimi (.com) using OAuth")
 	flag.BoolVar(&kimiAILogin, "kimi-ai-login", false, "Login to Kimi.ai using OAuth")
 	flag.BoolVar(&xaiLogin, "xai-login", false, "Login to xAI using OAuth")
@@ -662,7 +666,7 @@ func main() {
 		CallbackPort: oauthCallbackPort,
 	}
 
-	commandMode := vertexImport != "" || siwcBind != "" || antigravityLogin || antigravityEnterpriseLogin || antigravityPersonalLogin || codexLogin || codexDeviceLogin || claudeLogin || kimiLogin || kimiAILogin || xaiLogin || devinLogin || metaLogin
+	commandMode := antigravityWIFImport != "" || vertexImport != "" || siwcBind != "" || antigravityLogin || antigravityEnterpriseLogin || antigravityPersonalLogin || codexLogin || codexDeviceLogin || claudeLogin || kimiLogin || kimiAILogin || xaiLogin || devinLogin || metaLogin
 	cloudConfigMissing := isCloudDeploy && !configFileExists
 	homeMode := configLoadedFromHome || (cfg != nil && cfg.Home.Enabled)
 	exampleAPIKeySafeMode := shouldEnableExampleAPIKeySafeMode(cfg, commandMode, tuiMode, standalone, cloudConfigMissing, homeMode)
@@ -717,7 +721,17 @@ func main() {
 
 	// Handle different command modes based on the provided flags.
 
-	if vertexImport != "" {
+	if antigravityWIFImport != "" {
+		savedPath, errImport := cmd.DoAntigravityWorkforceImport(cfg, antigravityWIFImport, antigravityWIFProject)
+		if errImport != nil {
+			log.Errorf("Antigravity workforce import failed: %v", errImport)
+			os.Exit(1)
+		}
+		fmt.Printf("Antigravity workforce credentials saved to %s\n", savedPath)
+	} else if antigravityWIFProject != "" {
+		log.Error("-antigravity-wif-project requires -antigravity-wif-import")
+		os.Exit(2)
+	} else if vertexImport != "" {
 		// Handle Vertex service account import
 		cmd.DoVertexImport(cfg, vertexImport, vertexImportPrefix)
 	} else if siwcBind != "" {

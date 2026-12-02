@@ -43,10 +43,13 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *cliproxya
 		}
 	}
 	if helps.HasResponsesCompactionTrigger(req.Payload) || helps.HasResponsesCompactionTrigger(opts.OriginalRequest) {
+		if isAntigravityWorkforceAuth(auth) {
+			return nil, statusErr{code: http.StatusNotImplemented, msg: "compaction is unavailable for Antigravity workforce credentials"}
+		}
 		return e.executeCompactionStream(ctx, auth, req, opts)
 	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
-	if isAntigravityEnterpriseTier(auth) {
+	if isAntigravityEnterpriseTier(auth) || isAntigravityWorkforceAuth(auth) {
 		return e.executeStreamBAIC(ctx, auth, req, opts)
 	}
 

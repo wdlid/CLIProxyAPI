@@ -131,6 +131,13 @@ func (h *Handler) APICall(c *gin.Context) {
 
 	authIndex := firstNonEmptyString(body.AuthIndexSnake, body.AuthIndexCamel, body.AuthIndexPascal)
 	auth := h.authByIndex(authIndex)
+	if c.GetBool(ConfigV8ContextKey) && authUsesEnterpriseAntigravityQuota(auth) && isAntigravityConsumerQuotaURL(parsedURL) {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{
+			"error": "Antigravity Enterprise quota isn't available in CPA; view usage in Gemini Enterprise Usage & spend",
+			"code":  "antigravity_enterprise_quota_unavailable",
+		})
+		return
+	}
 
 	reqHeaders := body.Header
 	if reqHeaders == nil {
@@ -248,6 +255,15 @@ func firstNonEmptyString(values ...*string) string {
 	return ""
 }
 
+func isAntigravityConsumerQuotaURL(target *url.URL) bool {
+	switch strings.ToLower(target.Hostname()) {
+	case "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "daily-cloudcode-pa.sandbox.googleapis.com":
+		return target.Path == "/v1internal:retrieveUserQuotaSummary" || target.Path == "/v1internal:loadCodeAssist"
+	default:
+		return false
+	}
+}
+
 func tokenValueForAuth(auth *coreauth.Auth) string {
 	if auth == nil {
 		return ""
@@ -272,6 +288,9 @@ func (h *Handler) resolveTokenForAuth(ctx context.Context, auth *coreauth.Auth, 
 	}
 
 	if strings.EqualFold(strings.TrimSpace(auth.Provider), "antigravity") {
+		if antigravityauth.IsWorkforceAuth(auth.Metadata) {
+			return "", fmt.Errorf("token substitution is unavailable for Antigravity workforce credentials")
+		}
 		token, errToken := h.refreshAntigravityOAuthAccessToken(ctx, auth, requestProxyURL)
 		return token, errToken
 	}

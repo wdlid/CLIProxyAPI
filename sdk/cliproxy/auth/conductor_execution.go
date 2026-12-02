@@ -1552,8 +1552,10 @@ func (m *Manager) PrepareRequestAuth(ctx context.Context, preparer RequestAuthPr
 	}
 
 	var prepareMu *sync.Mutex
-	if strings.EqualFold(strings.TrimSpace(auth.Provider), "meta") {
-		// Meta also mints on 401 recovery. Serialize both paths per credential.
+	shared, _ := preparer.(interface{ SharesRequestAuthRefreshLock(*Auth) bool })
+	sharesRefreshLock := shared != nil && shared.SharesRequestAuthRefreshLock(auth)
+	if strings.EqualFold(strings.TrimSpace(auth.Provider), "meta") || sharesRefreshLock {
+		// Serialize preparation with background/401 refresh when both can mint credentials.
 		lockValue, _ := m.refreshLocks.LoadOrStore(id, &authRefreshLock{})
 		prepareMu = &lockValue.(*authRefreshLock).mu
 	} else {
@@ -1577,6 +1579,9 @@ func (m *Manager) PrepareRequestAuth(ctx context.Context, preparer RequestAuthPr
 	if !preparer.ShouldPrepareRequestAuth(target) {
 		return target, nil
 	}
+	if sharesRefreshLock && ctx != nil && ctx.Err() != nil {
+		return target, ctx.Err()
+	}
 
 	base := target.Clone()
 	updated, errPrepare := preparer.PrepareRequestAuth(ctx, base.Clone())
@@ -1587,9 +1592,14 @@ func (m *Manager) PrepareRequestAuth(ctx context.Context, preparer RequestAuthPr
 		return target, nil
 	}
 
-	saved, errUpdate := m.UpdatePreparedAuth(ctx, base, updated)
+	commitCtx := ctx
+	if sharesRefreshLock && ctx != nil {
+		// Token rotation can succeed after the caller disconnects. Keep the new token.
+		commitCtx = context.WithoutCancel(ctx)
+	}
+	saved, errUpdate := m.UpdatePreparedAuth(commitCtx, base, updated)
 	if errUpdate != nil {
-		return nil, errUpdate
+		return target, errUpdate
 	}
 	if saved != nil {
 		return saved, nil

@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/antigravity"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -335,6 +336,10 @@ func parsePersistedAntigravityModelSet(raw any) (map[string]struct{}, bool) {
 	}
 }
 
+func isWorkforceAntigravity(auth *coreauth.Auth) bool {
+	return auth != nil && antigravity.IsWorkforceAuth(auth.Metadata)
+}
+
 func (s *Service) fetchAntigravityModelCapabilityHintsForAuth(ctx context.Context, auth *coreauth.Auth) antigravityModelCapabilityHints {
 	_, hints := s.fetchAntigravityModelCapabilityHints(ctx, auth)
 	return hints
@@ -343,7 +348,7 @@ func (s *Service) fetchAntigravityModelCapabilityHintsForAuth(ctx context.Contex
 // Return the key captured with the HTTP User-Agent so publication cannot label a
 // result with a version resolved before or after the actual probe snapshot.
 func (s *Service) fetchAntigravityModelCapabilityHints(ctx context.Context, auth *coreauth.Auth) (string, antigravityModelCapabilityHints) {
-	if auth == nil || auth.Metadata == nil || s.antigravityHomeEnabled() {
+	if auth == nil || auth.Metadata == nil || isWorkforceAntigravity(auth) || s.antigravityHomeEnabled() {
 		return "", antigravityModelCapabilityHints{}
 	}
 	if ctx == nil {
@@ -627,7 +632,7 @@ func (s *Service) reconcileRegisteredModelStates(ctx context.Context, auth *core
 	if auth == nil || s.coreManager == nil {
 		return
 	}
-	if strings.EqualFold(auth.Provider, "antigravity") && !s.antigravityHomeEnabled() {
+	if strings.EqualFold(auth.Provider, "antigravity") && !isWorkforceAntigravity(auth) && !s.antigravityHomeEnabled() {
 		return
 	}
 	s.coreManager.ReconcileRegistryModelStates(ctx, auth.ID)
@@ -767,7 +772,7 @@ func (s *Service) refreshAntigravityModels(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if auth == nil || auth.Disabled || !strings.EqualFold(auth.Provider, "antigravity") {
+		if auth == nil || auth.Disabled || !strings.EqualFold(auth.Provider, "antigravity") || isWorkforceAntigravity(auth) {
 			continue
 		}
 		snapshot := auth.Clone()
@@ -802,7 +807,7 @@ func (s *Service) nextAntigravityModelRefreshDelay() time.Duration {
 		return antigravityRefreshScanInterval
 	}
 	for _, auth := range s.coreManager.List() {
-		if auth == nil || auth.Disabled || !strings.EqualFold(auth.Provider, "antigravity") {
+		if auth == nil || auth.Disabled || !strings.EqualFold(auth.Provider, "antigravity") || isWorkforceAntigravity(auth) {
 			continue
 		}
 		key := s.antigravityCapabilityKey(auth)

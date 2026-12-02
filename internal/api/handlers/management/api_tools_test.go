@@ -64,6 +64,48 @@ func TestAPICallUsesRequestProxyURL(t *testing.T) {
 	}
 }
 
+func TestV8APICallRejectsConsumerQuotaForEnterpriseAntigravity(t *testing.T) {
+	manager := coreauth.NewManager(nil, nil, nil)
+	for _, tc := range []struct {
+		name string
+		meta map[string]any
+	}{
+		{"workforce", map[string]any{"auth_method": "workforce"}},
+		{"enterprise", map[string]any{"user_tier": "gcp-ge-standard-tier"}},
+	} {
+		credential, err := manager.Register(t.Context(), &coreauth.Auth{
+			ID: tc.name, Provider: "antigravity", Metadata: tc.meta,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &Handler{cfg: &config.Config{}, authManager: manager}
+		for _, target := range []string{
+			"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+			"https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+		} {
+			body, err := json.Marshal(apiCallRequest{
+				AuthIndexCamel: &credential.Index,
+				Method:         http.MethodPost,
+				URL:            target,
+				Header:         map[string]string{"Authorization": "Bearer $TOKEN$"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Set(ConfigV8ContextKey, true)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v8/management/requests/api-call", strings.NewReader(string(body)))
+			c.Request.Header.Set("Content-Type", "application/json")
+			h.APICall(c)
+			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "antigravity_enterprise_quota_unavailable") {
+				t.Fatalf("%s consumer quota probe: status=%d body=%s", tc.name, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
 func TestAPICallTransportDirectBypassesGlobalProxy(t *testing.T) {
 	t.Parallel()
 

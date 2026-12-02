@@ -108,6 +108,8 @@ retain the corresponding business operation's fields.
 | `/oauth/auth-url?provider=<provider>` | GET | Start built-in or plugin OAuth. |
 | `/oauth/siwc/bind` | POST | Start SIWC binding to an existing file-backed Codex OAuth credential. |
 | `/oauth/siwc/status` | GET | Read local SIWC credential status (`off`, `valid`, or `invalid`). |
+| `/oauth/antigravity-workforce/start` | POST | Generate an Antigravity Workforce sign-in link. |
+| `/oauth/antigravity-workforce/callback` | POST | Submit an Antigravity Workforce localhost redirect. |
 | `/oauth/status?state=<state>` | GET | Get login status. |
 | `/oauth/session?state=<state>` | DELETE | Cancel a login session. |
 | `/oauth/callback` | GET, POST | Submit an OAuth callback. |
@@ -119,7 +121,7 @@ retain the corresponding business operation's fields.
 
 ## OAuth
 
-The login URL is shared by all providers. Set the required `provider` query
+The standard login URL is shared by multiple providers. Set the required `provider` query
 parameter to `claude`, `codex`, `antigravity`, `kimi`, `kimi-ai`, `xai`, `devin`,
 `meta`, or a registered plugin provider ID. For example:
 
@@ -224,6 +226,17 @@ For Codex entries, `GET /credentials` includes these non-secret summary fields:
 The v0 callback and credential-list contracts are unchanged. SIWC activation,
 unbinding, and standalone SIWC credential creation are not separate management
 operations in this release.
+
+### Antigravity Workforce sign-in
+
+Antigravity Workforce uses two management-authenticated POST routes:
+
+- `/oauth/antigravity-workforce/start`: JSON `{ "workforce_provider": "locations/global/workforcePools/POOL_ID/providers/PROVIDER_ID", "project_id": "PROJECT_ID" }`. Returns `{ "status": "ok", "url": "…", "state": "…" }`.
+- `/oauth/antigravity-workforce/callback`: JSON `{ "state": "…", "redirect_url": "http://localhost:8085/?…" }`. Paste the complete browser URL; the `state` in the URL must match the state returned at start. Poll `/oauth/status` after submitting, or cancel with `DELETE /oauth/session` while pending.
+
+See [Workforce setup](antigravity-workforce.md) for the server requirements and sign-in steps.
+
+`GET /credentials` marks Enterprise Antigravity credentials with `antigravity_quota_mode: "enterprise"`. The consumer Cloud Code quota and subscription endpoints are not supported for these credentials; `/requests/api-call` returns `422` with code `antigravity_enterprise_quota_unavailable` for those probes.
 
 ## v0 compatibility
 

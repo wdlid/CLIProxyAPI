@@ -35,9 +35,17 @@ func (e *AntigravityExecutor) Refresh(ctx context.Context, auth *cliproxyauth.Au
 	return updated, nil
 }
 
+func (e *AntigravityExecutor) SharesRequestAuthRefreshLock(auth *cliproxyauth.Auth) bool {
+	return isAntigravityWorkforceAuth(auth)
+}
+
 func (e *AntigravityExecutor) ShouldPrepareRequestAuth(auth *cliproxyauth.Auth) bool {
 	if auth == nil {
 		return false
+	}
+	if isAntigravityWorkforceAuth(auth) {
+		expires, _ := auth.ExpirationTime()
+		return metaStringValue(auth.Metadata, "access_token") == "" || !expires.After(time.Now().Add(antigravityRequestTokenSafetyWindow))
 	}
 	return antigravityProjectIDFromAuth(auth) == ""
 }
@@ -51,6 +59,10 @@ func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *clip
 	token, refreshedAuth, errToken := e.ensureAccessToken(ctx, updated)
 	if errToken != nil {
 		return nil, errToken
+	}
+	if isAntigravityWorkforceAuth(auth) {
+		// Persist a rotated refresh token through the manager's request preparation path.
+		return refreshedAuth, nil
 	}
 	if refreshedAuth != nil {
 		updated = refreshedAuth
@@ -83,6 +95,9 @@ func (e *AntigravityExecutor) PrepareRequestAuth(ctx context.Context, auth *clip
 func (e *AntigravityExecutor) ensureAccessToken(ctx context.Context, auth *cliproxyauth.Auth) (string, *cliproxyauth.Auth, error) {
 	if auth == nil {
 		return "", nil, statusErr{code: http.StatusUnauthorized, msg: "missing auth"}
+	}
+	if err := validateAntigravityWorkforceRoute(auth); err != nil {
+		return "", nil, err
 	}
 	accessToken := metaStringValue(auth.Metadata, "access_token")
 	expiry, _ := auth.ExpirationTime()
@@ -119,6 +134,9 @@ func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *cliproxyau
 	if auth == nil {
 		return nil, statusErr{code: http.StatusUnauthorized, msg: "missing auth"}
 	}
+	if err := validateAntigravityWorkforceRoute(auth); err != nil {
+		return auth, err
+	}
 	refreshToken := metaStringValue(auth.Metadata, "refresh_token")
 	if refreshToken == "" {
 		return auth, statusErr{code: http.StatusUnauthorized, msg: "missing refresh token"}
@@ -128,7 +146,11 @@ func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *cliproxyau
 	}
 	refreshToken = strings.TrimSpace(refreshToken)
 
-	result, errRefresh, _ := antigravityRefreshGroup.Do(refreshToken, func() (interface{}, error) {
+	flightKey := refreshToken
+	if isAntigravityWorkforceAuth(auth) {
+		flightKey = "workforce\x00" + metaStringValue(auth.Metadata, "client_id") + "\x00" + refreshToken
+	}
+	result, errRefresh, _ := antigravityRefreshGroup.Do(flightKey, func() (interface{}, error) {
 		// A caller may leave, but shared credential acquisition must still be bounded.
 		refreshCtx, cancelRefresh := context.WithTimeout(context.WithoutCancel(ctx), antigravityCredentialAcquisitionTimeout)
 		defer cancelRefresh()
@@ -154,6 +176,9 @@ func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *cliproxyau
 	auth.Metadata["timestamp"] = now.UnixMilli()
 	auth.Metadata["expired"] = now.Add(time.Duration(tokenResp.ExpiresIn) * time.Second).Format(time.RFC3339)
 	auth.Metadata["type"] = antigravityAuthType
+	if isAntigravityWorkforceAuth(auth) {
+		return auth, nil
+	}
 	if errProject := e.ensureAntigravityProjectID(ctx, auth, tokenResp.AccessToken); errProject != nil {
 		log.Warnf("antigravity executor: ensure project id failed: %v", errProject)
 	}
@@ -162,6 +187,19 @@ func (e *AntigravityExecutor) refreshToken(ctx context.Context, auth *cliproxyau
 }
 
 func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth *cliproxyauth.Auth, refreshToken string) (*antigravityTokenRefreshData, error) {
+	if isAntigravityWorkforceAuth(auth) {
+		client := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
+		token, err := antigravityauth.RefreshWorkforceToken(ctx, client,
+			metaStringValue(auth.Metadata, "client_id"), metaStringValue(auth.Metadata, "client_secret"), refreshToken)
+		if err != nil {
+			return nil, err
+		}
+		return &antigravityTokenRefreshData{
+			AccessToken:  token.AccessToken,
+			RefreshToken: token.RefreshToken,
+			ExpiresIn:    int64(time.Until(token.Expiry) / time.Second),
+		}, nil
+	}
 	clientID := antigravityauth.ClientID
 	clientSecret := antigravityauth.ClientSecret
 	if auth != nil && auth.Metadata != nil {
@@ -194,6 +232,20 @@ func (e *AntigravityExecutor) refreshTokenSingleFlight(ctx context.Context, auth
 	}
 
 	return nil, err
+}
+
+func isAntigravityWorkforceAuth(auth *cliproxyauth.Auth) bool {
+	return auth != nil && antigravityauth.IsWorkforceAuth(auth.Metadata)
+}
+
+func validateAntigravityWorkforceRoute(auth *cliproxyauth.Auth) error {
+	if !isAntigravityWorkforceAuth(auth) {
+		return nil
+	}
+	if !antigravityauth.ValidWorkforceRoute(antigravityProjectIDFromAuth(auth), metaStringValue(auth.Metadata, "region"), antigravityEnterpriseTier(auth)) {
+		return statusErr{code: http.StatusBadRequest, msg: "invalid Antigravity workforce Enterprise route; reimport workforce ADC"}
+	}
+	return nil
 }
 
 func (e *AntigravityExecutor) doRefreshTokenRequest(ctx context.Context, auth *cliproxyauth.Auth, refreshToken, clientID, clientSecret string) (*antigravityTokenRefreshData, error) {

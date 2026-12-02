@@ -123,12 +123,62 @@ func TestListAuthFilesFromDisk_IncludesWebsockets(t *testing.T) {
 	}
 }
 
+func TestV8CredentialsDistinguishEnterpriseAntigravityQuota(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		meta map[string]any
+		want string
+	}{
+		{"Workforce", map[string]any{"type": "antigravity", "auth_method": "workforce", "access_token": "test-token"}, "enterprise"},
+		{"Enterprise Google login", map[string]any{"type": "antigravity", "user_tier": "gcp-ge-plus-tier"}, "enterprise"},
+		{"personal", map[string]any{"type": "antigravity", "user_tier": "g1-pro-tier"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			authDir := t.TempDir()
+			path := filepath.Join(authDir, "test.json")
+			data, err := json.Marshal(tc.meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			manager := coreauth.NewManager(nil, nil, nil)
+			if _, err := manager.Register(t.Context(), &coreauth.Auth{
+				ID: "test.json", FileName: "test.json", Provider: "antigravity", Metadata: tc.meta,
+				Attributes: map[string]string{"path": path},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for _, source := range []*coreauth.Manager{nil, manager} {
+				h := &Handler{cfg: &config.Config{AuthDir: authDir}, authManager: source}
+				entry := firstAuthFileEntryForVersion(t, h, true)
+				if got, _ := entry["antigravity_quota_mode"].(string); got != tc.want {
+					t.Fatalf("quota mode = %q, want %q", got, tc.want)
+				}
+				if _, leaked := entry["access_token"]; leaked {
+					t.Fatal("listing quota mode exposed the access token")
+				}
+			}
+		})
+	}
+}
+
 func firstAuthFileEntry(t *testing.T, h *Handler) map[string]any {
+	t.Helper()
+	return firstAuthFileEntryForVersion(t, h, false)
+}
+
+func firstAuthFileEntryForVersion(t *testing.T, h *Handler, v8 bool) map[string]any {
 	t.Helper()
 
 	rec := httptest.NewRecorder()
 	ginCtx, _ := gin.CreateTestContext(rec)
 	ginCtx.Request = httptest.NewRequest(http.MethodGet, "/v0/management/auth-files", nil)
+	if v8 {
+		ginCtx.Request = httptest.NewRequest(http.MethodGet, "/v8/management/credentials", nil)
+		ginCtx.Set(ConfigV8ContextKey, true)
+	}
 
 	h.ListAuthFiles(ginCtx)
 

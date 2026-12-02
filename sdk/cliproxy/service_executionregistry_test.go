@@ -671,6 +671,34 @@ func TestHomeModelRegistrationSkipsAntigravityProbes(t *testing.T) {
 	}
 }
 
+func TestAntigravityWorkforceRegistersCatalogWithoutConsumerProbes(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	manager := coreauth.NewManager(nil, nil, nil)
+	auth := antigravityTestAuth("workforce-no-consumer-probe", server.URL)
+	auth.Metadata["auth_method"] = "workforce"
+	if _, err := manager.Register(t.Context(), auth); err != nil {
+		t.Fatal(err)
+	}
+	registry := GlobalModelRegistry()
+	t.Cleanup(func() { registry.UnregisterClient(auth.ID) })
+	service := &Service{cfg: &config.Config{}, coreManager: manager}
+	service.registerModelsForAuth(t.Context(), auth)
+	service.WaitAntigravityProbes()
+	service.refreshAntigravityModels(t.Context())
+	service.WaitAntigravityProbes()
+	if requests.Load() != 0 {
+		t.Fatal("workforce credential launched a consumer entitlement probe")
+	}
+	if len(registry.GetModelsForClient(auth.ID)) == 0 {
+		t.Fatal("workforce credential has no registered models")
+	}
+}
+
 func TestHomeConfigWorkerRetriesStageFailureForSameQueuedConfig(t *testing.T) {
 	client, _ := newHomePluginTaskTestClient(t, nil, 0)
 	baseCfg := &config.Config{}

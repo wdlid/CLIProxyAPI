@@ -63,6 +63,7 @@ type Handler struct {
 	pluginReleases          pluginReleaseCache
 	siwcOAuthFactory        func(*config.Config) siwcOAuthService
 	siwcCommitMu            sync.Mutex
+	workforceLogins         sync.Map // OAuth state -> *antigravity.WorkforceBrowserLogin
 }
 
 type configReloadSnapshot struct {

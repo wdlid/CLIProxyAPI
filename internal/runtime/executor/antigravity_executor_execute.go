@@ -40,10 +40,13 @@ func (e *AntigravityExecutor) Execute(ctx context.Context, auth *cliproxyauth.Au
 		}
 	}
 	if opts.Alt == "responses/compact" || helps.HasResponsesCompactionTrigger(req.Payload) || helps.HasResponsesCompactionTrigger(opts.OriginalRequest) {
+		if isAntigravityWorkforceAuth(auth) {
+			return resp, statusErr{code: http.StatusNotImplemented, msg: "compaction is unavailable for Antigravity workforce credentials"}
+		}
 		return e.executeCompaction(ctx, auth, req, opts)
 	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
-	if isAntigravityEnterpriseTier(auth) {
+	if isAntigravityEnterpriseTier(auth) || isAntigravityWorkforceAuth(auth) {
 		return e.executeBAIC(ctx, auth, req, opts)
 	}
 	if !antigravityCoolingDisabled(auth, e.cfg) {

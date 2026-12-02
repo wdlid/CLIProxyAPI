@@ -20,6 +20,9 @@ import (
 
 // CountTokens counts tokens for the given request using the Antigravity API.
 func (e *AntigravityExecutor) CountTokens(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+	if isAntigravityWorkforceAuth(auth) {
+		return cliproxyexecutor.Response{}, statusErr{code: http.StatusNotImplemented, msg: "token counting is unavailable for Antigravity workforce credentials"}
+	}
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 
 	from := opts.SourceFormat

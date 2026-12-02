@@ -76,6 +76,27 @@ func antigravityBAICURL(projectID, region, action string) string {
 	return fmt.Sprintf("%s/%s/projects/%s/locations/%s:%s", host, antigravityBAICAPIVersion, projectID, region, action)
 }
 
+func applyAntigravityWorkforceHeaders(req *http.Request, auth *cliproxyauth.Auth, token string) {
+	if !isAntigravityWorkforceAuth(auth) {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Del("X-Goog-User-Project")
+	if quotaProject := metaStringValue(auth.Metadata, "quota_project_id"); quotaProject != "" {
+		req.Header.Set("X-Goog-User-Project", quotaProject)
+	}
+}
+
+func (e *AntigravityExecutor) baicHTTPClient(ctx context.Context, auth *cliproxyauth.Auth) *http.Client {
+	client := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
+	if !isAntigravityWorkforceAuth(auth) {
+		return client
+	}
+	noRedirect := *client
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &noRedirect
+}
+
 // stripUnsupportedBAICSafetyCategories removes safetySettings entries whose category isn't
 // recognized by businessaicode's HarmCategory enum (e.g. HARM_CATEGORY_CIVIC_INTEGRITY, which
 // the public Gemini/Vertex APIs support but BAIC rejects with INVALID_ARGUMENT).
@@ -152,6 +173,7 @@ func (e *AntigravityExecutor) executeBAIC(ctx context.Context, auth *cliproxyaut
 	if updatedAuth != nil {
 		auth = updatedAuth
 	}
+	cliproxyauth.NotifyAccessTokenFingerprint(ctx, auth)
 	projectID, errProject := e.projectIDForRequest(ctx, auth, token)
 	if errProject != nil {
 		return resp, errProject
@@ -174,8 +196,6 @@ func (e *AntigravityExecutor) executeBAIC(ctx context.Context, auth *cliproxyaut
 		return resp, err
 	}
 
-	requestedModel := helps.PayloadRequestedModel(opts, req.Model)
-	requestPath := helps.PayloadRequestPath(opts)
 	body = e.obfuscateSensitiveWords(body)
 	body = setBAICModelExperience(body, baseModel)
 	body, _ = sjson.DeleteBytes(body, "session_id")
@@ -186,7 +206,7 @@ func (e *AntigravityExecutor) executeBAIC(ctx context.Context, auth *cliproxyaut
 	body = stripUnsupportedBAICSafetyCategories(body)
 	body = setBAICEntitlement(body, antigravityEnterpriseTier(auth))
 	reporter.SetTranslatedReasoningEffort(body, to.String())
-	body = helps.ApplyPayloadConfigWithRequest(e.cfg, baseModel, to.String(), from.String(), "", body, originalTranslated, requestedModel, requestPath, opts.Headers)
+	body = helps.NewPayloadFinalizer(e.cfg, e.Identifier(), baseModel, to.String(), "", originalTranslated, req, opts)(body)
 
 	region := antigravityEnterpriseRegion(auth)
 	requestURL := antigravityBAICURL(projectID, region, "generateContent")
@@ -203,6 +223,7 @@ func (e *AntigravityExecutor) executeBAIC(ctx context.Context, auth *cliproxyaut
 		attrs = auth.Attributes
 	}
 	util.ApplyCustomHeadersFromAttrs(httpReq, attrs, opts.Headers)
+	applyAntigravityWorkforceHeaders(httpReq, auth, token)
 
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
@@ -222,7 +243,7 @@ func (e *AntigravityExecutor) executeBAIC(ctx context.Context, auth *cliproxyaut
 		AuthValue: authValue,
 	})
 
-	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
+	httpClient := e.baicHTTPClient(ctx, auth)
 	httpClient = reporter.TrackHTTPClient(httpClient)
 	httpResp, errDo := httpClient.Do(httpReq)
 	if errDo != nil {
@@ -271,6 +292,7 @@ func (e *AntigravityExecutor) executeStreamBAIC(ctx context.Context, auth *clipr
 	if updatedAuth != nil {
 		auth = updatedAuth
 	}
+	cliproxyauth.NotifyAccessTokenFingerprint(ctx, auth)
 	projectID, errProject := e.projectIDForRequest(ctx, auth, token)
 	if errProject != nil {
 		return nil, errProject
@@ -293,8 +315,6 @@ func (e *AntigravityExecutor) executeStreamBAIC(ctx context.Context, auth *clipr
 		return nil, err
 	}
 
-	requestedModel := helps.PayloadRequestedModel(opts, req.Model)
-	requestPath := helps.PayloadRequestPath(opts)
 	body = e.obfuscateSensitiveWords(body)
 	body = setBAICModelExperience(body, baseModel)
 	body, _ = sjson.DeleteBytes(body, "session_id")
@@ -304,7 +324,7 @@ func (e *AntigravityExecutor) executeStreamBAIC(ctx context.Context, auth *clipr
 	body = stripUnsupportedBAICSafetyCategories(body)
 	body = setBAICEntitlement(body, antigravityEnterpriseTier(auth))
 	reporter.SetTranslatedReasoningEffort(body, to.String())
-	body = helps.ApplyPayloadConfigWithRequest(e.cfg, baseModel, to.String(), from.String(), "", body, originalTranslated, requestedModel, requestPath, opts.Headers)
+	body = helps.NewPayloadFinalizer(e.cfg, e.Identifier(), baseModel, to.String(), "", originalTranslated, req, opts)(body)
 
 	region := antigravityEnterpriseRegion(auth)
 	requestURL := antigravityBAICURL(projectID, region, "streamGenerateContent")
@@ -326,6 +346,7 @@ func (e *AntigravityExecutor) executeStreamBAIC(ctx context.Context, auth *clipr
 		attrs = auth.Attributes
 	}
 	util.ApplyCustomHeadersFromAttrs(httpReq, attrs, opts.Headers)
+	applyAntigravityWorkforceHeaders(httpReq, auth, token)
 
 	var authID, authLabel, authType, authValue string
 	if auth != nil {
@@ -345,7 +366,7 @@ func (e *AntigravityExecutor) executeStreamBAIC(ctx context.Context, auth *clipr
 		AuthValue: authValue,
 	})
 
-	httpClient := newAntigravityHTTPClient(ctx, e.cfg, auth, 0)
+	httpClient := e.baicHTTPClient(ctx, auth)
 	httpClient = reporter.TrackHTTPClient(httpClient)
 	httpResp, errDo := httpClient.Do(httpReq)
 	if errDo != nil {

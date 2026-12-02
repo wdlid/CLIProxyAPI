@@ -53,6 +53,8 @@ func (s *Server) registerManagementV8Routes() {
 	v8.POST("/oauth/siwc/bind", s.mgmt.StartSIWCBind)
 	v8.GET("/oauth/siwc/status", s.mgmt.GetSIWCStatus)
 	v8.GET("/credentials/siwc/status", s.mgmt.GetSIWCStatus)
+	v8.POST("/oauth/antigravity-workforce/start", s.mgmt.StartAntigravityWorkforceLogin)
+	v8.POST("/oauth/antigravity-workforce/callback", s.mgmt.SubmitAntigravityWorkforceCallback)
 	v8.GET("/oauth/status", s.mgmt.GetAuthStatus)
 	v8.DELETE("/oauth/session", s.mgmt.CancelAuthSession)
 
