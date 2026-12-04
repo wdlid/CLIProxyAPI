@@ -694,8 +694,11 @@ func TestAntigravityWorkforceRegistersCatalogWithoutConsumerProbes(t *testing.T)
 	if requests.Load() != 0 {
 		t.Fatal("workforce credential launched a consumer entitlement probe")
 	}
-	if len(registry.GetModelsForClient(auth.ID)) == 0 {
-		t.Fatal("workforce credential has no registered models")
+	if !registry.ClientSupportsModel(auth.ID, "gemini-4-hydrogen-high") {
+		t.Fatal("workforce credential did not register Hydrogen High")
+	}
+	if registry.ClientSupportsModel(auth.ID, "gemini-4-hydrogen-xhigh") {
+		t.Fatal("workforce credential registered Hydrogen Extra from the shared catalog")
 	}
 }
 

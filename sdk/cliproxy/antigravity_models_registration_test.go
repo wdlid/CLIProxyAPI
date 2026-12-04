@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -135,6 +136,27 @@ func TestAntigravityDynamicRegistrationExclusions(t *testing.T) {
 	hints := antigravityModelCapabilityHints{ModelIDs: map[string]struct{}{"gemini-3.1-flash-lite": {}}}
 	if models := svc.antigravityModelsForHints(auth, hints); len(models) != 0 {
 		t.Fatalf("excluded models restored: %v", models)
+	}
+}
+
+func TestWorkforceAntigravityHydrogenCatalog(t *testing.T) {
+	extra := &ModelInfo{ID: "gemini-4-hydrogen-xhigh"}
+	high := &ModelInfo{ID: "gemini-4-hydrogen-high", DisplayName: "Catalog Hydrogen High"}
+	flash := &ModelInfo{ID: "gemini-3.8-flash-high"}
+	shared := []*ModelInfo{extra, flash}
+	defaults := workforceAntigravityModels(shared, false)
+	if len(defaults) != 2 || defaults[0] != flash || defaults[1].ID != high.ID {
+		t.Fatalf("Workforce defaults = %v, want Flash and Hydrogen High", defaults)
+	}
+	if shared[0] != extra || shared[1] != flash {
+		t.Fatal("Workforce defaults modified the shared catalog")
+	}
+	withHigh := []*ModelInfo{high, extra, flash}
+	if got := workforceAntigravityModels(withHigh, false); !slices.Equal(got, []*ModelInfo{high, flash}) {
+		t.Fatal("Workforce defaults did not preserve existing Hydrogen High metadata")
+	}
+	if got := workforceAntigravityModels(shared, true); !slices.Equal(got, shared) {
+		t.Fatal("Workforce changed an explicit custom catalog")
 	}
 }
 

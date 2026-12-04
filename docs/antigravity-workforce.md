@@ -48,4 +48,6 @@ Use this if your quota project differs from your license project or you already 
      -d '{"model":"MODEL_ID","messages":[{"role":"user","content":"Reply with OK"}]}'
    ```
 
-CPA uses its Antigravity model catalog for these credentials. Google checks actual model access. If Google ends the Workforce session, sign in again. CPA doesn't display Enterprise quota. Gemini Enterprise administrators can check it under [Usage & spend](https://console.cloud.google.com/gemini-enterprise/usage-and-spending). Token counting and response compaction aren't available for this credential.
+CPA uses its Antigravity model catalog for these credentials. The default Workforce catalog lists `gemini-4-hydrogen-high` instead of `gemini-4-hydrogen-xhigh`. Google still checks actual model access; a CPA listing does not confirm entitlement. If you configure an explicit `models.catalog` source, CPA uses its model IDs as supplied.
+
+If Google ends the Workforce session, sign in again. CPA doesn't display Enterprise quota. Gemini Enterprise administrators can check it under [Usage & spend](https://console.cloud.google.com/gemini-enterprise/usage-and-spending). Token counting and response compaction aren't available for this credential.

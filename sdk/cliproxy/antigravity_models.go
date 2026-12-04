@@ -340,6 +340,32 @@ func isWorkforceAntigravity(auth *coreauth.Auth) bool {
 	return auth != nil && antigravity.IsWorkforceAuth(auth.Metadata)
 }
 
+func workforceAntigravityModels(models []*ModelInfo, customCatalog bool) []*ModelInfo {
+	if customCatalog {
+		return models
+	}
+	// Workforce does not use the consumer entitlement probe. Prefer the verified
+	// Enterprise Hydrogen experience over the shared catalog's Extra variant.
+	const hydrogenHigh = "gemini-4-hydrogen-high"
+	models = applyExcludedModels(models, []string{"gemini-4-hydrogen-xhigh"})
+	for _, model := range models {
+		if model != nil && strings.EqualFold(model.ID, hydrogenHigh) {
+			return models
+		}
+	}
+	return append(models, &ModelInfo{
+		ID:                  hydrogenHigh,
+		Object:              "model",
+		OwnedBy:             "antigravity",
+		Type:                "antigravity",
+		Name:                hydrogenHigh,
+		DisplayName:         "Gemini 4 Hydrogen (High)",
+		ContextLength:       1048576,
+		MaxCompletionTokens: 262144,
+		Thinking:            &registry.ThinkingSupport{Levels: []string{"high"}},
+	})
+}
+
 func (s *Service) fetchAntigravityModelCapabilityHintsForAuth(ctx context.Context, auth *coreauth.Auth) antigravityModelCapabilityHints {
 	_, hints := s.fetchAntigravityModelCapabilityHints(ctx, auth)
 	return hints

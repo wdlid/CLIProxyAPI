@@ -129,8 +129,10 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 		models = registry.GetAIStudioModels()
 		models = applyExcludedModels(models, excluded)
 	case "antigravity":
-		if isWorkforceAntigravity(a) || (cfg != nil && cfg.Home.Enabled) {
+		if cfg != nil && cfg.Home.Enabled {
 			models = registry.GetAntigravityModels()
+		} else if isWorkforceAntigravity(a) {
+			models = workforceAntigravityModels(registry.GetAntigravityModels(), cfg != nil && cfg.Models.Catalog != "")
 		} else {
 			expectedRegEpoch := GlobalModelRegistry().ClientRegistrationEpoch(a.ID)
 			expectedKey := s.antigravityCapabilityKey(a)
