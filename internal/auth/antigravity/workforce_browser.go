@@ -26,11 +26,11 @@ var ErrWorkforceGcloudUnavailable = errors.New("Google Cloud CLI (gcloud) must b
 
 // ValidateWorkforceLoginInput accepts the resource name from Antigravity's WIF Config field.
 func ValidateWorkforceLoginInput(provider, project string) (string, error) {
-	provider = strings.TrimPrefix(strings.TrimSpace(provider), workforceProviderPrefix)
-	if len(provider) > 256 || !workforceAudience.MatchString(workforceProviderPrefix+provider) {
-		return "", errors.New("expected locations/global/workforcePools/POOL_ID/providers/PROVIDER_ID")
+	provider, err := NormalizeWorkforceProvider(provider)
+	if err != nil {
+		return "", err
 	}
-	if !workforceProject.MatchString(project) {
+	if !ValidWorkforceProject(project) {
 		return "", errors.New("a Google Cloud project ID is required")
 	}
 	return provider, nil
@@ -208,6 +208,21 @@ func (login *WorkforceBrowserLogin) Submit(raw string) error {
 func (login *WorkforceBrowserLogin) Cancel() { login.cancel() }
 
 func (login *WorkforceBrowserLogin) Context() context.Context { return login.ctx }
+
+// NewTestWorkforceBrowserLogin constructs a WorkforceBrowserLogin controlled by channels for unit tests.
+func NewTestWorkforceBrowserLogin(ctx context.Context, rawURL, state string) (*WorkforceBrowserLogin, chan<- []byte, <-chan string) {
+	flowCtx, cancel := context.WithCancel(ctx)
+	cb := make(chan string, 1)
+	res := make(chan []byte, 1)
+	return &WorkforceBrowserLogin{
+		URL:      rawURL,
+		State:    state,
+		ctx:      flowCtx,
+		cancel:   cancel,
+		callback: cb,
+		result:   res,
+	}, res, cb
+}
 
 func (login *WorkforceBrowserLogin) WaitADC() ([]byte, error) {
 	if adc, ok := <-login.result; ok {

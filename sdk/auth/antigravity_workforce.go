@@ -33,6 +33,10 @@ func BuildAntigravityWorkforceAuth(ctx context.Context, client *http.Client, adc
 		return nil, err
 	}
 
+	provider, err := antigravity.NormalizeWorkforceProvider(adc.Audience)
+	if err != nil {
+		return nil, err
+	}
 	audienceHash := sha256.Sum256([]byte(adc.Audience))
 	name := fmt.Sprintf("antigravity-workforce-%s-%s-%x.json", result.ProjectID, result.Region, audienceHash[:4])
 	label := fmt.Sprintf("Antigravity Workforce (%s / %s)", result.ProjectID, result.Region)
@@ -42,18 +46,19 @@ func BuildAntigravityWorkforceAuth(ctx context.Context, client *http.Client, adc
 		Provider: "antigravity",
 		Label:    label,
 		Metadata: map[string]any{
-			"type":             "antigravity",
-			"auth_method":      antigravity.WorkforceAuthMethod,
-			"label":            label,
-			"project_id":       result.ProjectID,
-			"region":           result.Region,
-			"user_tier":        result.Tier,
-			"quota_project_id": adc.QuotaProject,
-			"client_id":        adc.ClientID,
-			"client_secret":    adc.ClientSecret,
-			"access_token":     token.AccessToken,
-			"refresh_token":    token.RefreshToken,
-			"expired":          token.Expiry.Format(time.RFC3339),
+			"type":               "antigravity",
+			"auth_method":        antigravity.WorkforceAuthMethod,
+			"workforce_provider": provider,
+			"label":              label,
+			"project_id":         result.ProjectID,
+			"region":             result.Region,
+			"user_tier":          result.Tier,
+			"quota_project_id":   adc.QuotaProject,
+			"client_id":          adc.ClientID,
+			"client_secret":      adc.ClientSecret,
+			"access_token":       token.AccessToken,
+			"refresh_token":      token.RefreshToken,
+			"expired":            token.Expiry.Format(time.RFC3339),
 		},
 	}, nil
 }

@@ -47,7 +47,7 @@ func MergeExistingAuthMetadata(target *Auth, existingMap map[string]any) {
 		}
 		if strings.EqualFold(strings.TrimSpace(target.Provider), "antigravity") {
 			switch CanonicalCredentialMetadataKey(k) {
-			case "client_id", "client_secret", "user_tier", "region":
+			case "client_id", "client_secret", "user_tier", "region", "workforce_provider", "quota_project_id":
 				continue
 			}
 		}

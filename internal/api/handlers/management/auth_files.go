@@ -429,7 +429,14 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 			if projectID := strings.TrimSpace(gjson.GetBytes(data, "project_id").String()); projectID != "" {
 				fileData["project_id"] = projectID
 			}
-			if c.GetBool(ConfigV8ContextKey) && isEnterpriseAntigravityQuota(typeValue, gjson.GetBytes(data, "auth_method").String(), gjson.GetBytes(data, "user_tier").String()) {
+			authMethod := strings.TrimSpace(gjson.GetBytes(data, "auth_method").String())
+			if c.GetBool(ConfigV8ContextKey) && strings.EqualFold(strings.TrimSpace(typeValue), "antigravity") && authMethod == antigravity.WorkforceAuthMethod {
+				fileData["auth_method"] = antigravity.WorkforceAuthMethod
+				if provider, errProvider := antigravity.NormalizeWorkforceProvider(gjson.GetBytes(data, "workforce_provider").String()); errProvider == nil {
+					fileData["workforce_provider"] = provider
+				}
+			}
+			if c.GetBool(ConfigV8ContextKey) && isEnterpriseAntigravityQuota(typeValue, authMethod, gjson.GetBytes(data, "user_tier").String()) {
 				fileData["antigravity_quota_mode"] = "enterprise"
 			}
 			if pv := gjson.GetBytes(data, "priority"); pv.Exists() {
@@ -707,6 +714,12 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 	}
 	if projectID := authProjectID(auth); projectID != "" {
 		entry["project_id"] = projectID
+	}
+	if quota.v8 && strings.EqualFold(strings.TrimSpace(auth.Provider), "antigravity") && antigravity.IsWorkforceAuth(auth.Metadata) {
+		entry["auth_method"] = antigravity.WorkforceAuthMethod
+		if provider := antigravity.WorkforceProviderFromMetadata(auth.Metadata); provider != "" {
+			entry["workforce_provider"] = provider
+		}
 	}
 	if quota.v8 && authUsesEnterpriseAntigravityQuota(auth) {
 		entry["antigravity_quota_mode"] = "enterprise"

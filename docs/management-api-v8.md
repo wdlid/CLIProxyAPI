@@ -231,12 +231,12 @@ operations in this release.
 
 Antigravity Workforce uses two management-authenticated POST routes:
 
-- `/oauth/antigravity-workforce/start`: JSON `{ "workforce_provider": "locations/global/workforcePools/POOL_ID/providers/PROVIDER_ID", "project_id": "PROJECT_ID" }`. Returns `{ "status": "ok", "url": "…", "state": "…" }`.
+- `/oauth/antigravity-workforce/start`: JSON `{ "workforce_provider": "locations/global/workforcePools/POOL_ID/providers/PROVIDER_ID", "project_id": "PROJECT_ID" }` to add a credential, or `{ "name": "antigravity-workforce-….json" }` (with optional `auth_index` and `workforce_provider` for credentials created before `workforce_provider` was persisted) to re-authenticate an existing Workforce credential in place. Returns `{ "status": "ok", "url": "…", "state": "…" }`.
 - `/oauth/antigravity-workforce/callback`: JSON `{ "state": "…", "redirect_url": "http://localhost:8085/?…" }`. Paste the complete browser URL; the `state` in the URL must match the state returned at start. Poll `/oauth/status` after submitting, or cancel with `DELETE /oauth/session` while pending.
 
 See [Workforce setup](antigravity-workforce.md) for the server requirements and sign-in steps.
 
-`GET /credentials` marks Enterprise Antigravity credentials with `antigravity_quota_mode: "enterprise"`. The consumer Cloud Code quota and subscription endpoints are not supported for these credentials; `/requests/api-call` returns `422` with code `antigravity_enterprise_quota_unavailable` for those probes.
+`GET /credentials` marks Enterprise Antigravity credentials with `antigravity_quota_mode: "enterprise"`, and exposes `auth_method: "workforce"` plus the saved non-secret `workforce_provider` (when present) for Workforce credentials. The consumer Cloud Code quota and subscription endpoints are not supported for these credentials; `/requests/api-call` returns `422` with code `antigravity_enterprise_quota_unavailable` for those probes.
 
 ## v0 compatibility
 

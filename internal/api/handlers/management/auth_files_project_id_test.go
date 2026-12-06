@@ -124,14 +124,43 @@ func TestListAuthFilesFromDisk_IncludesWebsockets(t *testing.T) {
 }
 
 func TestV8CredentialsDistinguishEnterpriseAntigravityQuota(t *testing.T) {
+	const workforceProvider = "locations/global/workforcePools/test-pool/providers/test-provider"
 	for _, tc := range []struct {
-		name string
-		meta map[string]any
-		want string
+		name              string
+		meta              map[string]any
+		want              string
+		wantAuthMethod    string
+		wantWorkforceProv string
 	}{
-		{"Workforce", map[string]any{"type": "antigravity", "auth_method": "workforce", "access_token": "test-token"}, "enterprise"},
-		{"Enterprise Google login", map[string]any{"type": "antigravity", "user_tier": "gcp-ge-plus-tier"}, "enterprise"},
-		{"personal", map[string]any{"type": "antigravity", "user_tier": "g1-pro-tier"}, ""},
+		{
+			name: "Workforce with provider",
+			meta: map[string]any{
+				"type":               "antigravity",
+				"auth_method":        "workforce",
+				"workforce_provider": workforceProvider,
+				"access_token":       "test-token",
+			},
+			want:              "enterprise",
+			wantAuthMethod:    "workforce",
+			wantWorkforceProv: workforceProvider,
+		},
+		{
+			name:              "Workforce legacy without provider",
+			meta:              map[string]any{"type": "antigravity", "auth_method": "workforce", "access_token": "test-token"},
+			want:              "enterprise",
+			wantAuthMethod:    "workforce",
+			wantWorkforceProv: "",
+		},
+		{
+			name: "Enterprise Google login",
+			meta: map[string]any{"type": "antigravity", "user_tier": "gcp-ge-plus-tier"},
+			want: "enterprise",
+		},
+		{
+			name: "personal",
+			meta: map[string]any{"type": "antigravity", "user_tier": "g1-pro-tier"},
+			want: "",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			authDir := t.TempDir()
@@ -155,6 +184,12 @@ func TestV8CredentialsDistinguishEnterpriseAntigravityQuota(t *testing.T) {
 				entry := firstAuthFileEntryForVersion(t, h, true)
 				if got, _ := entry["antigravity_quota_mode"].(string); got != tc.want {
 					t.Fatalf("quota mode = %q, want %q", got, tc.want)
+				}
+				if got, _ := entry["auth_method"].(string); got != tc.wantAuthMethod {
+					t.Fatalf("auth_method = %q, want %q", got, tc.wantAuthMethod)
+				}
+				if got, _ := entry["workforce_provider"].(string); got != tc.wantWorkforceProv {
+					t.Fatalf("workforce_provider = %q, want %q", got, tc.wantWorkforceProv)
 				}
 				if _, leaked := entry["access_token"]; leaked {
 					t.Fatal("listing quota mode exposed the access token")

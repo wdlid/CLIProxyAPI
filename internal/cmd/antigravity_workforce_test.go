@@ -58,8 +58,11 @@ func TestBuildAntigravityWorkforceAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if auth.Provider != "antigravity" || !antigravity.IsWorkforceAuth(auth.Metadata) || auth.Metadata["refresh_token"] != "rotated-refresh" || auth.Metadata["project_id"] != "license-project" || auth.Metadata["region"] != "eu" || auth.Metadata["user_tier"] != "gcp-ge-plus-tier" {
-		t.Fatal("imported credential did not preserve rotated token and selected Enterprise license")
+	if auth.Provider != "antigravity" || !antigravity.IsWorkforceAuth(auth.Metadata) ||
+		auth.Metadata["workforce_provider"] != "locations/global/workforcePools/test-pool/providers/test-provider" ||
+		auth.Metadata["refresh_token"] != "rotated-refresh" || auth.Metadata["project_id"] != "license-project" ||
+		auth.Metadata["region"] != "eu" || auth.Metadata["user_tier"] != "gcp-ge-plus-tier" {
+		t.Fatal("imported credential did not preserve rotated token, workforce provider, and selected Enterprise license")
 	}
 	if _, haveExpiry := auth.ExpirationTime(); !haveExpiry {
 		t.Fatal("imported credential has no expiry")

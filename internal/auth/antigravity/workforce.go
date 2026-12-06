@@ -56,6 +56,35 @@ func ParseWorkforceADC(data []byte) (WorkforceADC, error) {
 	return adc, nil
 }
 
+// NormalizeWorkforceProvider validates and returns a Workforce provider resource name
+// without the optional //iam.googleapis.com/ audience prefix.
+func NormalizeWorkforceProvider(provider string) (string, error) {
+	provider = strings.TrimPrefix(strings.TrimSpace(provider), workforceProviderPrefix)
+	if len(provider) > 256 || !workforceAudience.MatchString(workforceProviderPrefix+provider) {
+		return "", errors.New("expected locations/global/workforcePools/POOL_ID/providers/PROVIDER_ID")
+	}
+	return provider, nil
+}
+
+// WorkforceProviderFromMetadata returns the validated Workforce provider resource stored
+// in auth metadata, or an empty string if absent or invalid.
+func WorkforceProviderFromMetadata(metadata map[string]any) string {
+	if metadata == nil {
+		return ""
+	}
+	raw, _ := metadata["workforce_provider"].(string)
+	provider, err := NormalizeWorkforceProvider(raw)
+	if err != nil {
+		return ""
+	}
+	return provider
+}
+
+// ValidWorkforceProject reports whether project is a valid Google Cloud project ID.
+func ValidWorkforceProject(project string) bool {
+	return workforceProject.MatchString(strings.TrimSpace(project))
+}
+
 func IsWorkforceAuth(metadata map[string]any) bool {
 	method, _ := metadata["auth_method"].(string)
 	return method == WorkforceAuthMethod
@@ -71,7 +100,7 @@ func ValidWorkforceRoute(project, location, tier string) bool {
 // Never retry with the Google-account OAuth clients or use an endpoint from auth metadata.
 func RefreshWorkforceToken(ctx context.Context, client *http.Client, clientID, clientSecret, refreshToken string) (*oauth2.Token, error) {
 	if clientID == "" || clientSecret == "" || refreshToken == "" {
-		return nil, &HTTPStatusError{StatusCodeValue: http.StatusUnauthorized, Message: "missing workforce OAuth credentials; reimport workforce ADC"}
+		return nil, &HTTPStatusError{StatusCodeValue: http.StatusUnauthorized, Message: "missing workforce OAuth credentials; sign in again or reimport workforce ADC"}
 	}
 	noRedirect := *client
 	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -87,7 +116,7 @@ func RefreshWorkforceToken(ctx context.Context, client *http.Client, clientID, c
 			code := retrieve.Response.StatusCode
 			switch {
 			case retrieve.ErrorCode == "invalid_grant" || retrieve.ErrorCode == "invalid_client" || code == http.StatusUnauthorized:
-				return nil, &HTTPStatusError{StatusCodeValue: http.StatusUnauthorized, Message: "workforce session expired or rejected by Google STS; sign in and reimport workforce ADC"}
+				return nil, &HTTPStatusError{StatusCodeValue: http.StatusUnauthorized, Message: "workforce session expired or rejected by Google STS; sign in again or reimport workforce ADC"}
 			case code >= http.StatusBadRequest:
 				return nil, &HTTPStatusError{StatusCodeValue: code, Message: fmt.Sprintf("workforce token refresh failed (Google STS HTTP %d)", code)}
 			}
